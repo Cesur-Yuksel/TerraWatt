@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Explore the TerraWatt Global Energy Footprint map. Interactive data on per capita energy consumption, tracking key consumption trends worldwide using the kgoe metric.">
+    <meta name="keywords" content="Energy Consumption, Global Energy Map, kgoe, TerraWatt, Energy Trends, Per Capita Energy, Climate Data, Interactive Map">
+    <meta name="author" content="TerraWatt Data Systems">
+    
+    <!-- Open Graph for Social Media and Search Engine Parsing -->
+    <meta property="og:title" content="TerraWatt | Global Energy Footprint">
+    <meta property="og:description" content="An interactive map exploring per capita energy consumption across the globe. See real-time trends for major economies.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://terrawatt.example.com">
+    <meta property="og:image" content="https://terrawatt.example.com/social-preview.jpg">
+    
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="TerraWatt | Global Energy Footprint">
+    <meta name="twitter:description" content="An interactive map exploring global energy consumption trends.">
+
+    <title>TerraWatt | Global Energy Footprint</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚡</text></svg>">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <style>
+        :root {
+            --bg-color: #0b0c10;
+            --panel-bg: rgba(18, 20, 28, 0.75);
+            --panel-border: rgba(255, 255, 255, 0.08);
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+            --accent: #00f0ff;
+            --accent-glow: rgba(0, 240, 255, 0.35);
+            --h1-gradient: linear-gradient(135deg, #ffffff 0%, #a5b4fc 100%);
+            --heading-color: #ffffff;
+            --map-border: #0b0c10;
+        }
+
+        body.light-theme {
+            --bg-color: #f0f4f8;
+            --panel-bg: rgba(255, 255, 255, 0.9);
+            --panel-border: rgba(0, 0, 0, 0.1);
+            --text-main: #1a202c;
+            --text-muted: #4a5568;
+            --accent: #2b6cb0;
+            --accent-glow: rgba(43, 108, 176, 0.25);
+            --h1-gradient: linear-gradient(135deg, #2b6cb0 0%, #1a202c 100%);
+            --heading-color: #1a202c;
+            --map-border: #ffffff;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            transition: background-color 0.4s ease, color 0.4s ease;
+        }
+
+        #map {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 1;
+            opacity: 0;
+            transform: scale(1.05);
+            transition: opacity 1.5s ease, transform 1.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        body.app-loaded #map {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        /* Top Controls Container */
+        #controls-container {
+            position: absolute;
+            top: 20px;
+            left: 70px; /* offset to avoid zoom buttons */
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            opacity: 0;
+            transform: translateY(-20px);
+            transition: opacity 0.8s ease, transform 0.8s ease;
+            transition-delay: 0.8s;
+        }
+
+        body.app-loaded #controls-container {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Theme Switch */
+        .theme-switch-wrapper {
+            display: flex;
+            align-items: center;
+            background: var(--panel-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--panel-border);
+            padding: 8px 15px;
+            border-radius: 30px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            transition: all 0.4s ease;
+        }
+
+        .theme-label {
+            margin-left: 10px;
+            margin-right: 5px;
+            font-size: 0.9em;
+            font-weight: 500;
+            color: var(--text-main);
+            transition: color 0.4s ease;
+        }
+
+        .theme-switch {
+            display: inline-block;
+            height: 24px;
+            position: relative;
+            width: 44px;
+        }
+
+        .theme-switch input {
+            display:none;
+        }
+
+        .slider {
+            background-color: var(--text-muted);
+            bottom: 0;
+            cursor: pointer;
+            left: 0;
+            position: absolute;
+            right: 0;
+            top: 0;
+            transition: .4s;
+            border-radius: 24px;
+        }
+
+        .slider:before {
+            background-color: #fff;
+            bottom: 4px;
+            content: "";
+            height: 16px;
+            left: 4px;
+            position: absolute;
+            transition: .4s;
+            width: 16px;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider {
+            background-color: var(--accent);
+        }
+
+        input:checked + .slider:before {
+            transform: translateX(20px);
+        }
+
+        /* Help Button */
+        #help-btn {
+            background: var(--panel-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--panel-border);
+            color: var(--text-main);
+            border-radius: 50%;
+            width: 42px;
+            height: 42px;
+            font-size: 1.25em;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #help-btn:hover {
+            background: var(--accent);
+            color: #fff;
+            transform: scale(1.1);
+            border-color: var(--accent);
+        }
+
+        /* Modal Styles */
+        .modal {
+            display: none; 
+            position: fixed; 
+            z-index: 2000; 
+            left: 0;
+            top: 0;
+            width: 100%; 
+            height: 100%; 
+            background-color: rgba(0,0,0,0.6); 
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .modal.show {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 1;
+        }
+
+        .modal-content {
+            background-color: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 24px;
+            padding: 40px;
+            width: 90%;
+            max-width: 550px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+            position: relative;
+            transform: scale(0.9);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.4s ease;
+            color: var(--text-main);
+        }
+
+        .modal.show .modal-content {
+            transform: scale(1);
+        }
+
+        .close-btn {
+            color: var(--text-muted);
+            position: absolute;
+            top: 20px;
+            right: 25px;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+            line-height: 1;
+            transition: color 0.2s;
+        }
+
+        .close-btn:hover {
+            color: var(--accent);
+        }
+
+        .modal h2 {
+            margin-top: 0;
+            color: var(--heading-color);
+            border-bottom: 2px solid var(--panel-border);
+            padding-bottom: 15px;
+            font-size: 1.5em;
+            margin-bottom: 20px;
+        }
+
+        .modal strong {
+            color: var(--accent);
+        }
+
+        #details-container {
+            position: absolute;
+            top: 30px;
+            right: 30px;
+            width: 420px;
+            max-height: calc(100vh - 60px);
+            z-index: 1000;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            transform: translateX(120%);
+            opacity: 0;
+            transition: transform 0.8s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.8s ease;
+            transition-delay: 0.2s;
+        }
+
+        body.app-loaded #details-container {
+            transform: translateX(0);
+            opacity: 1;
+        }
+
+        #details {
+            background: var(--panel-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--panel-border);
+            border-radius: 24px;
+            padding: 40px 35px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+            pointer-events: auto;
+            overflow-y: auto;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), background-color 0.4s ease;
+        }
+
+        /* Custom Scrollbar */
+        #details::-webkit-scrollbar {
+            width: 6px;
+        }
+        #details::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        #details::-webkit-scrollbar-thumb {
+            background: rgba(150, 150, 150, 0.3);
+            border-radius: 10px;
+        }
+        #details::-webkit-scrollbar-thumb:hover {
+            background: rgba(150, 150, 150, 0.5);
+        }
+
+        h1 {
+            font-size: 2.4em;
+            font-weight: 700;
+            margin: 0 0 15px 0;
+            background: var(--h1-gradient);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+            line-height: 1.1;
+        }
+
+        h2.details-h2 {
+            font-size: 1.05em;
+            font-weight: 600;
+            margin-top: 2em;
+            color: var(--heading-color);
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            border-bottom: 1px solid var(--panel-border);
+            padding-bottom: 10px;
+        }
+
+        p {
+            line-height: 1.8;
+            margin-bottom: 1.2em;
+            color: var(--text-muted);
+            font-size: 1.05em;
+            font-weight: 300;
+        }
+
+        .kgoe-container {
+            background: rgba(0, 240, 255, 0.03);
+            border-left: 3px solid var(--accent);
+            padding: 20px 25px;
+            margin: 25px 0;
+            border-radius: 0 16px 16px 0;
+            box-shadow: 0 0 25px var(--accent-glow);
+            animation: pulse-border 3s ease-in-out infinite alternate;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.4s ease;
+        }
+
+        .light-theme .kgoe-container {
+            background: rgba(43, 108, 176, 0.05);
+        }
+
+        .kgoe-container::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(90deg, rgba(0,240,255,0.1) 0%, transparent 100%);
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .light-theme .kgoe-container::before {
+            background: linear-gradient(90deg, rgba(43,108,176,0.1) 0%, transparent 100%);
+        }
+
+        @keyframes pulse-border {
+            0% { box-shadow: 0 0 10px rgba(0, 240, 255, 0.1); }
+            100% { box-shadow: 0 0 30px var(--accent-glow); }
+        }
+
+        .kgoe-label {
+            position: relative;
+            z-index: 1;
+            font-size: 0.75em;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: var(--accent);
+            margin-bottom: 8px;
+            display: block;
+            font-weight: 600;
+        }
+
+        .kgoe {
+            position: relative;
+            z-index: 1;
+            font-size: 2.8em;
+            font-weight: 700;
+            color: var(--heading-color);
+            margin: 0;
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+            line-height: 1;
+        }
+
+        .kgoe-unit {
+            font-size: 0.35em;
+            color: var(--text-muted);
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+        }
+
+        .legend {
+            background: var(--panel-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--panel-border);
+            padding: 20px 25px;
+            line-height: 28px;
+            color: var(--text-main);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            border-radius: 20px;
+            font-size: 0.95em;
+            font-weight: 500;
+            margin: 30px !important;
+            transition: all 0.4s ease;
+        }
+
+        .legend strong {
+            display: block;
+            margin-bottom: 12px;
+            font-size: 1.1em;
+            font-weight: 600;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--heading-color);
+            border-bottom: 1px solid var(--panel-border);
+            padding-bottom: 8px;
+        }
+
+        .legend i {
+            width: 12px;
+            height: 12px;
+            float: left;
+            margin-top: 8px;
+            margin-right: 15px;
+            border-radius: 50%;
+            box-shadow: 0 0 12px currentColor;
+        }
+
+        .leaflet-container {
+            background: transparent;
+        }
+        
+        .empty-state-icon {
+            font-size: 3.5em;
+            display: block;
+            margin-bottom: 25px;
+            animation: float 4s ease-in-out infinite;
+            text-shadow: 0 10px 20px rgba(0,0,0,0.2);
+        }
+
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-12px); }
+            100% { transform: translateY(0px); }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Styling Leaflet Controls */
+        .leaflet-bar {
+            border: none !important;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3) !important;
+            border-radius: 12px !important;
+            overflow: hidden;
+            margin-top: 20px !important;
+            margin-left: 20px !important;
+        }
+        .leaflet-bar a {
+            background-color: var(--panel-bg) !important;
+            color: var(--text-main) !important;
+            border-bottom: 1px solid var(--panel-border) !important;
+            backdrop-filter: blur(10px);
+            width: 40px !important;
+            height: 40px !important;
+            line-height: 40px !important;
+            transition: all 0.2s ease;
+        }
+        .leaflet-bar a:hover {
+            background-color: rgba(150,150,150,0.1) !important;
+            color: var(--accent) !important;
+        }
+
+        /* Opening Animation Styles */
+        #loader {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--bg-color);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.8s ease, visibility 0.8s ease;
+        }
+        
+        #loader .spinner {
+            width: 60px;
+            height: 60px;
+            border: 3px solid rgba(0, 240, 255, 0.1);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        #loader span {
+            margin-top: 20px;
+            font-size: 1.2em;
+            letter-spacing: 2px;
+            color: var(--accent);
+            text-transform: uppercase;
+            animation: pulse-border 2s infinite alternate;
+        }
+
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        body.app-loaded #loader {
+            opacity: 0;
+            visibility: hidden;
+        }
+
+        body.app-loaded #details-container.hidden-panel {
+            transform: translateX(120%) !important;
+            opacity: 0 !important;
+            pointer-events: none;
+        }
+        
+        #close-panel-btn {
+            position: absolute;
+            top: 25px;
+            right: 25px;
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            font-weight: bold;
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            z-index: 10;
+        }
+        #close-panel-btn:hover {
+            color: var(--accent);
+            border-color: var(--accent);
+            transform: scale(1.1);
+        }
+
+    </style>
+</head>
+<body class="light-theme">
+
+    <div id="loader">
+        <div class="spinner"></div>
+        <span>Initializing Map Data...</span>
+    </div>
+
+    <!-- Top Left Controls -->
+    <nav id="controls-container" aria-label="Map Controls">
+        <div class="theme-switch-wrapper">
+            <label class="theme-switch" for="theme-checkbox">
+                <input type="checkbox" id="theme-checkbox" aria-label="Toggle Dark Theme" />
+                <div class="slider" aria-hidden="true"></div>
+            </label>
+            <span class="theme-label" aria-hidden="true">Dark Mode</span>
+        </div>
+        <button id="help-btn" title="Open Information" aria-label="Open Information Help Dialog" aria-haspopup="dialog">?</button>
+    </nav>
+
+    <!-- Help Modal -->
+    <div id="help-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
+        <div class="modal-content">
+            <button class="close-btn" aria-label="Close dialog" style="background:none; border:none; padding:0; margin:0; outline:none;">&times;</button>
+            <h2 id="help-title">Understanding The Data</h2>
+            <div id="help-desc">
+                <p><strong>Primary Energy Consumption:</strong></p>
+                <p>This metric represents a nation's total energy demand divided by its population, offering insight into the average energy footprint per citizen. High values are typically driven by heavy industrialization, temperature extremes (requiring substantial heating or cooling), advanced infrastructure, or high standards of living.</p>
+                <p><strong>kgoe (Kilograms of Oil Equivalent):</strong></p>
+                <p>kgoe is a standardized unit of energy. Since countries use various energy sources (e.g., wind, solar, coal, natural gas, nuclear), it is difficult to compare them directly. kgoe converts all these energy sources into a single common metric: the amount of energy released by burning one kilogram of crude oil.</p>
+                <p style="margin-top: 2em; text-align: center; font-size: 0.9em; opacity: 0.7;">
+                    Data based on extensive 2024–2026 global tracking systems.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <main>
+        <section id="map" aria-label="Interactive Global Energy Consumption Map">
+            <noscript>
+                <p>Please enable JavaScript to view the interactive TerraWatt map interface.</p>
+            </noscript>
+            <div style="display:none;" aria-hidden="true">
+                Explore energy consumption data for nations including USA, China, India, Russia, Brazil, Germany, France, Japan, and many more. Metrics are provided in kgoe (kilograms of oil equivalent).
+            </div>
+        </section>
+        
+        <aside id="details-container" aria-live="polite">
+            <article id="details">
+                <button id="close-panel-btn" aria-label="Minimize panel" onclick="document.getElementById('details-container').classList.add('hidden-panel')">&times;</button>
+                <span class="empty-state-icon" aria-hidden="true">⚡</span>
+                <h1>TerraWatt</h1>
+                <p style="font-weight: 500; color: var(--accent); letter-spacing: 1px; text-transform: uppercase;">Global Energy Footprint</p>
+                <p>Click on one of the regions on the map to explore specific per capita energy consumption and key trends based on the latest data.</p>
+                <p style="font-size: 0.9em; opacity: 0.6; margin-top: 2em; font-weight: 400;"><em>Hover over highlighted countries for quick identification.</em></p>
+            </article>
+        </aside>
+    </main>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script>
+        var isLightMode = true;
+        var currentTileLayer = null;
+        var map;
+        var energyGeoJson;
+        var legendControl;
+
+        // 1. Map Initialization
+        var southWest = L.latLng(-90, -220); // Extended pan limits horizontally
+        var northEast = L.latLng(90, 220);
+        var bounds = L.latLngBounds(southWest, northEast);
+
+        map = L.map('map', {
+            zoomControl: false,
+            minZoom: 2.2,
+            maxBounds: bounds,
+            maxBoundsViscosity: 1.0
+        }).setView([20, 0], 2.5);
+
+        // Add custom positioned zoom control
+        L.control.zoom({ position: 'topleft' }).addTo(map);
+
+        function updateTileLayer() {
+            if (currentTileLayer) {
+                map.removeLayer(currentTileLayer);
+            }
+            var tileUrl = isLightMode 
+                ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
+                : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+                
+            currentTileLayer = L.tileLayer(tileUrl, {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+                subdomains: 'abcd',
+                maxZoom: 20
+            }).addTo(map);
+            currentTileLayer.bringToBack();
+        }
+
+        updateTileLayer();
+
+        // 2. The Color Scale (Responsive to theme)
+        function getColor(kgoe) {
+            if (isLightMode) {
+                return kgoe > 7000 ? '#800026' :  
+                       kgoe > 4000 ? '#BD0026' :  
+                       kgoe > 2500 ? '#E31A1C' :  
+                       kgoe > 1000 ? '#FC4E2A' :  
+                       kgoe > 500  ? '#FD8D3C' :  
+                                     '#FEB24C';   
+            } else {
+                return kgoe > 7000 ? '#ff007f' :  
+                       kgoe > 4000 ? '#b900ff' :  
+                       kgoe > 2500 ? '#ff6600' :  
+                       kgoe > 1000 ? '#ffea00' :  
+                       kgoe > 500  ? '#00e676' :  
+                                     '#00b0ff';   
+            }
+        }
+
+        // 3. The Data
+        var energyData = {
+            "United States of America": { kgoe: 6800, trends: "High standard of living, large distances, intense heating/cooling. Seeing spikes in data center energy demand." },
+            "China": { kgoe: 2700, trends: "The 'China Pivot': Declining transport oil use due to massive EV adoption, but remaining a primary source of total industrial energy demand." },
+            "India": { kgoe: 700, trends: "The 'India Surge': Emerging market experiencing explosive energy growth, now the primary driver of global oil demand growth." },
+            "Brazil": { kgoe: 1400, trends: "A rapidly industrializing economy with a unique fuel mix, heavy reliance on biofuels/renewables." },
+            "Russia": { kgoe: 5100, trends: "Intense industrial energy consumption and significant energy needs for winter heating across its vast territory." },
+            "Norway": { kgoe: 5800, trends: "High per capita consumption, but nearly 100% of its electricity is sourced from renewables (hydropower). Leader in EV per capita ownership." },
+            "Nigeria": { kgoe: 150, trends: "Represents Sub-Saharan Africa: Low per capita energy usage, with limited grid access hindering widespread access and industrial growth." },
+            "Australia": { kgoe: 4900, trends: "Established infrastructure and high living standards. Large reliance on mining and export-heavy industries drives energy use." },
+            "Saudi Arabia": { kgoe: 6900, trends: "Major energy producer with high domestic demand driven by desalination, industrial projects, and cooling needs." },
+            "Qatar": { kgoe: 18000, trends: "Extreme consumption. Small population with massive energy usage per capita due to LNG exports and energy-intensive desalination." },
+            "Japan": { kgoe: 3800, trends: "Nuclear restarts have successfully lowered fossil fuel imports in 2026, powering the robotics export sector." },
+            "Germany": { kgoe: 3500, trends: "Energy-intensive chemical industries are shifting toward green hydrogen to remain competitive globally." },
+            "United Kingdom": { kgoe: 2800, trends: "Rapidly closing remaining coal plants; offshore wind now provides the backbone of the national grid." },
+            "France": { kgoe: 3400, trends: "Nuclear dominance provides stable, low-carbon baseload for the new European electric vehicle battery corridor." },
+            "Republic of Korea": { kgoe: 5600, trends: "Energy usage remains high due to 24/7 semiconductor fabrication plants and tech-heavy urban infrastructure." },
+            "Canada": { kgoe: 7200, trends: "Heating requirements and large-scale mining operations keep Canada in the top tier of energy consumers." },
+            "Mexico": { kgoe: 1600, trends: "The 'Nearshoring' boom has led to hundreds of new factories along the border, driving industrial energy spikes." },
+            "South Africa": { kgoe: 2000, trends: "Transitioning away from a coal-centric grid; 2026 marks a massive increase in private solar investment." },
+            "Turkey": { kgoe: 1800, trends: "Expanding nuclear capacity and geothermal projects to fuel its growing role as a regional manufacturing hub." },
+            "Italy": { kgoe: 2400, trends: "Aggressive adoption of heat pumps and Mediterranean solar arrays is reducing residential gas dependency." },
+            "Viet Nam": { kgoe: 1200, trends: "Heavy industry shift from China is driving a 9% annual increase in electricity demand." },
+            "Indonesia": { kgoe: 950, trends: "The new nickel-processing industry for EV batteries is dramatically increasing industrial energy intensity." },
+            "Egypt": { kgoe: 900, trends: "Expanding wind power along the Suez Canal to provide green energy for global shipping logistics." },
+            "Argentina": { kgoe: 1800, trends: "Vaca Muerta shale gas development is transforming domestic energy security and usage." },
+            "United Republic of Tanzania": { kgoe: 110, trends: "Rapid electrification of rural villages is the primary driver of consumption growth in 2026." },
+            "Spain": { kgoe: 2200, trends: "Record-breaking solar exports to Northern Europe; transitioning to a 'green hydrogen' powerhouse." },
+            "Poland": { kgoe: 2600, trends: "Fastest-growing heat pump market in Europe as it moves away from residential coal burning." },
+            "Kazakhstan": { kgoe: 4200, trends: "Central Asian hub for energy-intensive mining and growing digital infrastructure." },
+            "United Arab Emirates": { kgoe: 11500, trends: "Intense energy use for indoor agriculture (vertical farming) and massive desalination." },
+            "Chile": { kgoe: 1900, trends: "World leader in solar energy cost-reduction; using excess solar for massive copper mining operations." },
+            "Pakistan": { kgoe: 450, trends: "Increasing reliance on domestic solar to combat high international fuel prices." },
+            "Thailand": { kgoe: 1950, trends: "The 'Detroit of the East'—automotive manufacturing is shifting rapidly to electric, changing energy demand patterns." },
+            "Sweden": { kgoe: 4800, trends: "Pioneering fossil-free steel production using massive quantities of green hydrogen and hydro." },
+            "Colombia": { kgoe: 750, trends: "Hydropower dominates the grid, while transport patterns steadily electrify in urban centers like Bogota." },
+            "Malaysia": { kgoe: 3100, trends: "A major electronics manufacturing hub where industrial energy consumption remains a prime driver of growth." },
+            "Iran": { kgoe: 3200, trends: "High domestic consumption fueled by heavily subsidized natural gas and petroleum products." },
+            "Bangladesh": { kgoe: 250, trends: "Rapidly expanding garment industry drives growth, alongside significant off-grid solar deployments in rural areas." },
+            "Algeria": { kgoe: 1500, trends: "Vast solar potential is beginning to offset intense domestic consumption from desalination and cooling." },
+            "Peru": { kgoe: 800, trends: "Expanding mining operations in the Andes are increasing demand, balanced by new wind and solar projects." },
+            "New Zealand": { kgoe: 4000, trends: "Geothermal and hydro provide strong baseloads, but per capita use remains high due to agriculture and distance." },
+            "Philippines": { kgoe: 550, trends: "Rapid economic development coupled with island-grid challenges drives micro-grid tech adoption." },
+            "Venezuela": { kgoe: 1600, trends: "Historically high oil consumption continues to shape demand, despite changing economic dynamics." },
+            "Morocco": { kgoe: 600, trends: "A burgeoning center for concentrated solar power (CSP), exporting 'green energy' via sub-sea cables." },
+            "Kenya": { kgoe: 140, trends: "Geothermal expansion has stabilized the grid, paving the way for initial industrial growth." },
+            "Ukraine": { kgoe: 1800, trends: "Industrial recovery efforts emphasize distributed generation and EU grid integration." },
+            "Romania": { kgoe: 1650, trends: "Growing investments in small modular reactors (SMRs) to replace older coal infrastructure in the region." },
+            "Finland": { kgoe: 6000, trends: "Extreme winter conditions and intensive paper/pulp industries keep energy usage natively high." },
+            "Ghana": { kgoe: 180, trends: "Hydropower base being supplemented by newly discovered offshore gas to support urbanization." },
+            "Uzbekistan": { kgoe: 1300, trends: "Modernization of Soviet-era gas pipelines and massive new solar auctions in the Kyzylkum desert." },
+            "Ecuador": { kgoe: 700, trends: "Shifting its energy mix as new Amazonian oil policies encourage hydro-electric development." },
+            "Oman": { kgoe: 6500, trends: "Ambitious green hydrogen megaprojects are starting to draw power alongside traditional gas operations." },
+            "Kuwait": { kgoe: 9000, trends: "Massive air conditioning requirements and water desalination keep energy usage intensely elevated." },
+            "Ireland": { kgoe: 2900, trends: "Explosive growth in data centers is radically altering national energy consumption profiles." },
+            "New Caledonia": { kgoe: 3800, trends: "Nickel mining energy requirements push per capita usage significantly higher than regional averages." }
+        };
+
+        // 4. Styling and Interaction
+        function getMapBorderColor() {
+            return isLightMode ? '#ffffff' : '#0b0c10';
+        }
+        function getEmptyCountryColor() {
+            return isLightMode ? '#dddddd' : '#1a1d27';
+        }
+
+        function style(feature) {
+            var countryName = feature.properties.name;
+            var data = energyData[countryName];
+            var countryColor = data ? getColor(data.kgoe) : getEmptyCountryColor();
+            
+            return {
+                fillColor: countryColor,
+                weight: 1.5,
+                opacity: 1,
+                color: getMapBorderColor(), 
+                dashArray: '',
+                fillOpacity: data ? 0.75 : 0.3
+            };
+        }
+
+        function highlightFeature(e) {
+            var layer = e.target;
+            
+            layer.setStyle({ 
+                weight: 2.5, 
+                color: isLightMode ? '#000000' : '#ffffff',
+                dashArray: '', 
+                fillOpacity: 1
+            });
+            layer.bringToFront();
+        }
+
+        function resetHighlight(e) {
+            if (energyGeoJson) {
+                energyGeoJson.resetStyle(e.target);
+            }
+        }
+
+        function renderDetailView(countryName) {
+            var data = energyData[countryName];
+            if (!data) return;
+            var detailView = `
+                <button id="close-panel-btn" aria-label="Minimize panel">&times;</button>
+                <div class="fade-in">
+                    <h1>${countryName}</h1>
+                    
+                    <div class="kgoe-container">
+                        <span class="kgoe-label">Primary Energy Consumption</span>
+                        <div class="kgoe">
+                            ${data.kgoe.toLocaleString()}
+                            <span class="kgoe-unit">kgoe/year</span>
+                        </div>
+                        <div style="font-size:0.7em; color:var(--text-muted); margin-top:5px;">(per capita)</div>
+                    </div>
+                    
+                    <h2 class="details-h2">Key Trends & Analysis</h2>
+                    <p>${data.trends}</p>
+                </div>
+            `;
+            document.getElementById('details').innerHTML = detailView;
+            document.getElementById('close-panel-btn').onclick = function() {
+                document.getElementById('details-container').classList.add('hidden-panel');
+            };
+        }
+
+        var selectedCountry = null;
+
+        function onEachFeature(feature, layer) {
+            var countryName = feature.properties.name;
+            
+            if (energyData[countryName]) {
+                layer.on({
+                    mouseover: highlightFeature,
+                    mouseout: resetHighlight,
+                    click: function (e) {
+                        selectedCountry = countryName;
+                        renderDetailView(countryName);
+                        document.getElementById('details-container').classList.remove('hidden-panel');
+                    }
+                });
+            }
+        }
+
+        // 5. Fetch Map Borders
+        fetch('https://raw.githubusercontent.com/johan/world.geo.json/master/countries.geo.json')
+            .then(response => response.json())
+            .then(data => {
+                energyGeoJson = L.geoJson(data, {
+                    filter: function(feature) {
+                        return energyData[feature.properties.name] !== undefined;
+                    },
+                    style: style,
+                    onEachFeature: onEachFeature
+                }).addTo(map);
+
+                setTimeout(() => {
+                    document.body.classList.add('app-loaded');
+                }, 400); 
+            })
+            .catch(error => {
+                console.error('Error loading map data:', error);
+                document.body.classList.add('app-loaded');
+            });
+
+        // 6. Map Legend
+        legendControl = L.control({position: 'bottomleft'});
+
+        legendControl.onAdd = function (map) {
+            this._div = L.DomUtil.create('div', 'info legend');
+            this.update();
+            return this._div;
+        };
+
+        legendControl.update = function () {
+            var grades = [0, 500, 1000, 2500, 4000, 7000];
+            this._div.innerHTML = '<strong>Usage Intensity</strong>';
+
+            for (var i = 0; i < grades.length; i++) {
+                var color = getColor(grades[i] + 1);
+                this._div.innerHTML +=
+                    '<i style="background:' + color + '; color:' + color + '"></i> ' +
+                    grades[i] + (grades[i + 1] ? '&ndash;' + grades[i + 1] + '<br>' : '+');
+            }
+        };
+
+        legendControl.addTo(map);
+
+        // 7. Event Listeners for new UI
+
+        // Theme Toggle
+        const themeCheckbox = document.getElementById('theme-checkbox');
+        const themeLabel = document.querySelector('.theme-label');
+
+        themeCheckbox.addEventListener('change', function(e) {
+            isLightMode = !e.target.checked;
+            
+            if (isLightMode) {
+                document.body.classList.add('light-theme');
+                themeLabel.textContent = "Dark Mode";
+            } else {
+                document.body.classList.remove('light-theme');
+                themeLabel.textContent = "Light Mode";
+            }
+            
+            // Swap Leaflet Tiles
+            updateTileLayer();
+            
+            // Redraw country borders and colors
+            if (energyGeoJson) {
+                energyGeoJson.setStyle(style);
+            }
+
+            // Update Legend
+            if (legendControl) {
+                legendControl.update();
+            }
+        });
+
+        // Modal Logic
+        const helpModal = document.getElementById('help-modal');
+        const helpBtn = document.getElementById('help-btn');
+        const closeBtn = document.querySelector('.close-btn');
+
+        helpBtn.onclick = function() {
+            helpModal.style.display = "flex";
+            helpModal.offsetHeight; // trigger reflow
+            helpModal.classList.add('show');
+        }
+
+        function closeModal() {
+            helpModal.classList.remove('show');
+            setTimeout(() => { helpModal.style.display = "none"; }, 300);
+        }
+
+        closeBtn.onclick = closeModal;
+
+        window.onclick = function(event) {
+            if (event.target == helpModal) {
+                closeModal();
+            }
+        }
+
+    </script>
+</body>
+</html>
